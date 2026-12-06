@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GranRat - Visualizador de Modelos 3D</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app">
+      <aside class="sidebar">
+        <div class="brand">
+          <a href="./index.html" class="back-game-link">← Volver al Juego 3D</a>
+          <h1>GranRat 3D</h1>
+          <p>Visualizador de modelos</p>
+        </div>
+
+        <nav class="model-list" id="model-list">
+          <!-- Botones generados desde viewer.js -->
+        </nav>
+
+        <div class="controls-panel">
+          <h2>Opciones</h2>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-rotate" checked />
+            <span>Rotación automática</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-wireframe" />
+            <span>Modo wireframe</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-grid" checked />
+            <span>Mostrar grilla</span>
+          </label>
+          <button id="btn-reset-cam" class="btn-secondary">Centrar cámara</button>
+        </div>
+
+        <div class="controls-panel" id="rig-panel">
+          <h2>Rig y Gestos</h2>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-rig" />
+            <span>Mostrar Rig (Huesos)</span>
+          </label>
+          <div class="gesture-grid" id="gesture-buttons">
+            <button class="gesture-btn active" data-gesture="neutral">Neutral</button>
+            <button class="gesture-btn" data-gesture="alegre">Alegre</button>
+            <button class="gesture-btn" data-gesture="feliz">Feliz</button>
+            <button class="gesture-btn" data-gesture="triste">Triste</button>
+          </div>
+        </div>
+
+        <div class="info-card" id="info-card">
+          <span class="badge" id="info-role"></span>
+          <h3 id="info-name"></h3>
+          <p id="info-desc"></p>
+          <p class="penalty" id="info-penalty"></p>
+        </div>
+      </aside>
+
+      <main class="viewport-wrap">
+        <canvas id="viewer-canvas"></canvas>
+        <div class="hud-hint">
+          Click izquierdo: rotar · Rueda: zoom · Click derecho: mover
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="./src/viewer.js"></script>
+  </body>
+</html>

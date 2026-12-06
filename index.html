@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>GranRat 3D - Atrapa los objetos</title>
+    <link rel="stylesheet" href="./src/game.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="game-root" class="game-root">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- HUD Superior -->
+      <header class="hud">
+        <div class="hud-group">
+          <div class="hud-card score-card" id="score-card">
+            <div class="hud-label">Puntos</div>
+            <div class="score-row">
+              <span class="score-num" id="score-value">100</span>
+              <span class="score-max">/ 100</span>
+            </div>
+            <div class="score-bar-track">
+              <div class="score-bar-fill" id="score-bar-fill"></div>
+            </div>
+          </div>
+
+          <div class="hud-card stats-card">
+            <div class="stat-item">
+              <span class="hud-label">Atrapados</span>
+              <span class="stat-val" id="caught-value">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="hud-label">Velocidad</span>
+              <span class="stat-val" id="speed-value">1.0x</span>
+            </div>
+            <div class="stat-item">
+              <span class="hud-label">Racha</span>
+              <span class="stat-val" id="streak-value">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <span class="device-pill" id="hud-device-badge">Laptop / PC</span>
+          <button id="btn-mute" class="icon-btn" type="button" aria-label="Silenciar sonido">🔊</button>
+          <button id="btn-pause" class="icon-btn" type="button" aria-label="Pausar juego">⏸</button>
+        </div>
+      </header>
+
+      <!-- Popups flotantes -->
+      <div id="floating-layer" class="floating-layer"></div>
+
+      <!-- Guía de teclado (Laptop / PC) -->
+      <div class="desktop-hint" id="desktop-hint">
+        Mover: <kbd>A</kbd> Izquierda · <kbd>D</kbd> Derecha · <kbd>P</kbd> Pausa
+      </div>
+
+      <!-- Controles táctiles (solo visibles en Celular) -->
+      <div class="mobile-controls" id="mobile-controls">
+        <button id="btn-left" class="touch-btn" type="button" aria-label="Mover a la izquierda">
+          <span class="arrow">◀</span>
+          <span>IZQUIERDA</span>
+        </button>
+        <button id="btn-right" class="touch-btn" type="button" aria-label="Mover a la derecha">
+          <span>DERECHA</span>
+          <span class="arrow">▶</span>
+        </button>
+      </div>
+
+      <!-- Overlay Inicio -->
+      <section class="overlay" id="overlay-start">
+        <div class="modal-card">
+          <span class="modal-kicker">Juego 3D · Three.js</span>
+          <h1>GranRat 3D</h1>
+          <p class="modal-desc">
+            Ayuda al anciano a atrapar con su saco los objetos que caen del cielo.
+            Comienzas con <strong>100 puntos</strong>: cada objeto atrapado aumenta la velocidad,
+            y cada objeto que toque el suelo te resta puntos según su peso.
+          </p>
+
+          <div class="device-box">
+            <span class="device-box-title">
+              Dispositivo detectado: <strong id="start-device-label">Laptop / PC</strong>
+            </span>
+            <span class="device-box-sub" id="start-controls-desc">
+              Usa las teclas A y D (o las flechas ← / →) para mover al anciano.
+            </span>
+          </div>
+
+          <div class="legend-grid" id="objects-legend"></div>
+
+          <button id="btn-start" class="btn-primary" type="button">Jugar ahora</button>
+          <a href="./viewer.html" class="link-viewer">Abrir visualizador de modelos 3D</a>
+        </div>
+      </section>
+
+      <!-- Overlay Pausa -->
+      <section class="overlay hidden" id="overlay-pause">
+        <div class="modal-card">
+          <span class="modal-kicker">En pausa</span>
+          <h2>Juego pausado</h2>
+          <p class="modal-desc">El anciano está tomando un respiro con su saco.</p>
+          <button id="btn-resume" class="btn-primary" type="button">Continuar</button>
+          <button id="btn-restart-pause" class="btn-ghost" type="button">Reiniciar partida</button>
+        </div>
+      </section>
+
+      <!-- Overlay Game Over -->
+      <section class="overlay hidden" id="overlay-gameover">
+        <div class="modal-card">
+          <span class="modal-kicker danger">Puntaje en 0</span>
+          <h2>¡Fin del juego!</h2>
+          <p class="modal-desc">
+            Se agotaron los 100 puntos. ¡Inténtalo de nuevo y supera tu marca!
+          </p>
+
+          <div class="summary-grid">
+            <div class="summary-box">
+              <span>Atrapados</span>
+              <strong id="final-caught">0</strong>
+            </div>
+            <div class="summary-box">
+              <span>Velocidad máx.</span>
+              <strong id="final-speed">1.0x</strong>
+            </div>
+            <div class="summary-box">
+              <span>Mejor racha</span>
+              <strong id="final-streak">0</strong>
+            </div>
+            <div class="summary-box">
+              <span>Récord</span>
+              <strong id="final-record">0</strong>
+            </div>
+          </div>
+
+          <button id="btn-restart" class="btn-primary" type="button">Jugar de nuevo</button>
+          <a href="./viewer.html" class="link-viewer">Ver modelos 3D</a>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="./src/game.js"></script>
+  </body>
+</html>
