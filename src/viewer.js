@@ -257,6 +257,9 @@ function animate() {
     if (obj.userData && obj.userData.rig) {
       obj.userData.rig.update(delta, elapsed);
     }
+    if (obj.userData && obj.userData.dog) {
+      obj.userData.dog.update(delta, elapsed, 1, false);
+    }
   }
 
   controls.update();

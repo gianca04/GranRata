@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createPersonaje, FALLING_OBJECTS } from './models/index.js';
+import { createPersonaje, createPerrito, createPiedra, FALLING_OBJECTS } from './models/index.js';
 import { detectDevice, createInputController } from './device.js';
 import { createSoundEngine } from './audio.js';
 
@@ -11,6 +11,9 @@ const SPAWN_X_LIMIT = 3.85;
 const SPAWN_Y = 11.8;
 const SACK_PLANE_Z = 0.5;
 const BASE_FALL_SPEED = 3.2;
+const DOG_PENALTY = 10;
+const DOG_TRACK_Z = 0.08;
+const DOG_LIMIT_X = PLAYFIELD_HALF_WIDTH + 2.2;
 const STORAGE_BEST_KEY = 'granrat_best_caught_v1';
 
 // Referencias DOM
@@ -283,6 +286,18 @@ const fallingItems = [];
 const particles = [];
 const totalObjectWeight = FALLING_OBJECTS.reduce((sum, obj) => sum + obj.weight, 0);
 
+const PIEDRA_DEF = {
+  id: 'piedra',
+  name: 'Piedra',
+  points: 0,
+  scale: 1.0,
+  radius: 0.28,
+  speedFactor: 1.06,
+  color: '#9ca3af',
+  isStone: true,
+  create: createPiedra,
+};
+
 // Geometría compartida para los indicadores de caída en el suelo
 const shadowRingGeo = new THREE.RingGeometry(0.24, 0.34, 24);
 const shadowDiscGeo = new THREE.CircleGeometry(0.24, 24);
@@ -318,18 +333,26 @@ function createCenteredModel(def) {
 
 let lastSpawnX = 0;
 
-function spawnFallingObject() {
-  const def = pickFallingDef();
+function spawnFallingObject(forcedDef = null, forcedX = null) {
+  const def = forcedDef || pickFallingDef();
   const mesh = createCenteredModel(def);
 
   // Evitar saltos imposibles cuando el juego va muy rápido
   const maxStep = Math.max(3.6, 7.6 - (speedMultiplier - 1) * 1.1);
-  let x = (Math.random() * 2 - 1) * SPAWN_X_LIMIT;
-  if (Math.abs(x - lastSpawnX) > maxStep) {
+  let x = forcedX !== null ? forcedX : (Math.random() * 2 - 1) * SPAWN_X_LIMIT;
+  if (forcedX === null && Math.abs(x - lastSpawnX) > maxStep) {
     x = lastSpawnX + Math.sign(x - lastSpawnX) * maxStep;
     x = Math.max(-SPAWN_X_LIMIT, Math.min(SPAWN_X_LIMIT, x));
   }
   lastSpawnX = x;
+
+  // Movimiento alocado al aumentar la velocidad
+  const crazyFactor = Math.max(0, speedMultiplier - 1.28);
+  const swayAmp = !def.isStone && crazyFactor > 0
+    ? Math.min(1.45, crazyFactor * 0.72) * (0.65 + Math.random() * 0.55)
+    : 0;
+  const swayFreq = 2.4 + Math.random() * 2.4 + crazyFactor * 0.6;
+  const spinBoost = 1 + crazyFactor * 1.1;
 
   mesh.position.set(x, SPAWN_Y, SACK_PLANE_Z);
   mesh.rotation.set(
@@ -371,12 +394,17 @@ function spawnFallingObject() {
     marker,
     ringMat,
     discMat,
+    baseX: x,
     x,
     y: SPAWN_Y,
     z: SACK_PLANE_Z,
-    spinX: (Math.random() - 0.5) * 2.2,
-    spinY: (Math.random() - 0.5) * 2.6,
-    spinZ: (Math.random() - 0.5) * 1.8,
+    swayAmp,
+    swayFreq,
+    swayPhase: Math.random() * Math.PI * 2,
+    age: 0,
+    spinX: (Math.random() - 0.5) * 2.2 * spinBoost,
+    spinY: (Math.random() - 0.5) * 2.6 * spinBoost,
+    spinZ: (Math.random() - 0.5) * 1.8 * spinBoost,
   });
 }
 
@@ -449,6 +477,70 @@ function showFloatingText(worldPos, text, variant = 'catch') {
   setTimeout(() => {
     if (el.parentNode) el.remove();
   }, 1100);
+}
+
+// =========================================================
+// PERRITO EN LA PISTA Y PIEDRAS PARA ASUSTARLO
+// =========================================================
+const dogMesh = createPerrito();
+dogMesh.scale.setScalar(0.92);
+dogMesh.visible = false;
+scene.add(dogMesh);
+
+const dogState = {
+  active: false,
+  scared: false,
+  hitPlayer: false,
+  x: -DOG_LIMIT_X,
+  dir: 1,
+  speed: 3.1,
+  timer: 5.5,
+};
+
+let stoneSpawnTimer = 6.5;
+let savedStones = 0;
+
+function spawnDog() {
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  dogState.active = true;
+  dogState.scared = false;
+  dogState.hitPlayer = false;
+  dogState.dir = dir;
+  dogState.x = -dir * DOG_LIMIT_X;
+  dogState.speed = 2.8 + Math.min(2.4, (speedMultiplier - 1) * 0.85);
+  dogMesh.position.set(dogState.x, 0, DOG_TRACK_Z);
+  dogMesh.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+  dogMesh.visible = true;
+  sound.playDogBark();
+
+  // Si el jugador ya tenía una piedra guardada, la usa automáticamente para asustarlo
+  if (savedStones > 0) {
+    savedStones -= 1;
+    scareDog('¡Piedra automática!');
+  }
+}
+
+function scareDog(label = '¡Perrito asustado!') {
+  if (!dogState.active || dogState.scared) return;
+  dogState.scared = true;
+  // Sale corriendo hacia el lado más cercano fuera de la pista
+  dogState.dir = dogState.x >= 0 ? 1 : -1;
+  dogMesh.rotation.y = dogState.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+  sound.playDogScare();
+  setPlayerMood('feliz', 0.9);
+  const dogPos = new THREE.Vector3(dogState.x, 0.5, DOG_TRACK_Z);
+  spawnBurst(dogPos, 0x9ca3af, 12, 1.1);
+  showFloatingText(dogPos.clone().add(new THREE.Vector3(0, 0.65, 0)), label, 'catch');
+}
+
+function resetDog() {
+  dogState.active = false;
+  dogState.scared = false;
+  dogState.hitPlayer = false;
+  dogState.timer = 5.5 + Math.random() * 3.5;
+  dogMesh.visible = false;
+  stoneSpawnTimer = 4.5 + Math.random() * 3;
+  savedStones = 0;
 }
 
 // =========================================================
@@ -541,6 +633,7 @@ function showOverlay(target) {
 function resetMatch() {
   clearFallingObjects();
   clearParticles();
+  resetDog();
   if (floatingLayerEl) floatingLayerEl.innerHTML = '';
 
   score = INITIAL_SCORE;
@@ -686,11 +779,72 @@ function updatePlaying(dt) {
     }
   }
 
-  // 2. Aparición de objetos desde el cielo
+  // 2. Aparición de objetos desde el cielo (y de dos en dos al subir la velocidad)
   spawnTimer -= dt;
   if (spawnTimer <= 0) {
     spawnFallingObject();
+    const doubleChance = speedMultiplier >= 1.25
+      ? Math.min(0.48, (speedMultiplier - 1.15) * 0.28)
+      : 0;
+    if (Math.random() < doubleChance) {
+      const offset = (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random() * 1.4);
+      const secondX = Math.max(-SPAWN_X_LIMIT, Math.min(SPAWN_X_LIMIT, lastSpawnX + offset));
+      spawnFallingObject(null, secondX);
+    }
     spawnTimer = computeSpawnInterval(caughtCount);
+  }
+
+  // Aparición de piedras del cielo para asustar al perrito
+  stoneSpawnTimer -= dt;
+  if (stoneSpawnTimer <= 0) {
+    spawnFallingObject(PIEDRA_DEF);
+    stoneSpawnTimer = dogState.active ? 3.2 + Math.random() * 2.2 : 6.5 + Math.random() * 4.0;
+  }
+
+  // Perrito cruzando la pista
+  if (!dogState.active) {
+    dogState.timer -= dt;
+    if (dogState.timer <= 0) {
+      spawnDog();
+    }
+  } else {
+    const moveSpeed = dogState.scared ? dogState.speed * 2.6 : dogState.speed;
+    dogState.x += dogState.dir * moveSpeed * dt;
+    dogMesh.position.x = dogState.x;
+    if (dogMesh.userData && dogMesh.userData.dog) {
+      dogMesh.userData.dog.update(dt, clock.elapsedTime, speedMultiplier, dogState.scared);
+    }
+
+    if (!dogState.scared && !dogState.hitPlayer && Math.abs(dogState.x - playerX) < 0.72) {
+      dogState.hitPlayer = true;
+      score = Math.max(0, score - DOG_PENALTY);
+      streak = 0;
+      cameraShake = 0.34;
+      setPlayerMood('triste', 1.1);
+      sound.playDogBark();
+      sound.playMiss(DOG_PENALTY);
+      flashScoreLoss();
+
+      const hitPos = new THREE.Vector3(playerX, 0.55, DOG_TRACK_Z);
+      spawnBurst(hitPos, 0xef4444, 14, 0.95);
+      showFloatingText(
+        hitPos.clone().add(new THREE.Vector3(0, 0.7, 0)),
+        `-${DOG_PENALTY} pts (¡Perrito!)`,
+        'miss'
+      );
+      updateHUD();
+
+      if (score <= 0) {
+        triggerGameOver();
+        return;
+      }
+    }
+
+    if (Math.abs(dogState.x) > DOG_LIMIT_X + 0.5) {
+      dogState.active = false;
+      dogMesh.visible = false;
+      dogState.timer = Math.max(4.5, 9.5 - (speedMultiplier - 1) * 1.4) + Math.random() * 4;
+    }
   }
 
   // Posición exacta de la boca del saco en mundo
@@ -700,9 +854,16 @@ function updatePlaying(dt) {
   for (let i = fallingItems.length - 1; i >= 0; i--) {
     const item = fallingItems[i];
     const fallSpeed = BASE_FALL_SPEED * speedMultiplier * item.def.speedFactor;
+    item.age += dt;
     item.y -= fallSpeed * dt;
 
+    if (item.swayAmp > 0) {
+      const nextX = item.baseX + Math.sin(item.age * item.swayFreq + item.swayPhase) * item.swayAmp;
+      item.x = Math.max(-SPAWN_X_LIMIT, Math.min(SPAWN_X_LIMIT, nextX));
+    }
+
     item.mesh.position.set(item.x, item.y, item.z);
+    item.marker.position.x = item.x;
     item.mesh.rotation.x += item.spinX * dt;
     item.mesh.rotation.y += item.spinY * dt;
     item.mesh.rotation.z += item.spinZ * dt;
@@ -724,6 +885,30 @@ function updatePlaying(dt) {
     const inCatchX = Math.abs(item.x - sackWorldPos.x) <= catchRadiusX;
 
     if (inCatchY && inCatchX) {
+      if (item.def.isStone) {
+        playerRig.triggerCatchImpulse();
+        if (dogState.active && !dogState.scared) {
+          scareDog('¡Piedra al perrito!');
+        } else {
+          savedStones = Math.min(3, savedStones + 1);
+          setPlayerMood('alegre', 0.7);
+          sound.playCatch(1);
+          spawnBurst(sackWorldPos, 0x9ca3af, 10, 1.0);
+          showFloatingText(
+            sackWorldPos.clone().add(new THREE.Vector3(0, 0.55, 0)),
+            `🪨 ¡Piedra lista! (${savedStones})`,
+            'catch'
+          );
+        }
+
+        scene.remove(item.mesh);
+        scene.remove(item.marker);
+        item.ringMat.dispose();
+        item.discMat.dispose();
+        fallingItems.splice(i, 1);
+        continue;
+      }
+
       caughtCount += 1;
       streak += 1;
       if (streak > bestStreak) bestStreak = streak;
@@ -751,9 +936,20 @@ function updatePlaying(dt) {
       continue;
     }
 
-    // Comprobar si cayó al suelo (no atrapado -> resta puntos)
+    // Comprobar si cayó al suelo (no atrapado -> resta puntos; la piedra no penaliza)
     const groundHitY = Math.max(0.18, item.def.radius * 0.55);
     if (item.y <= groundHitY) {
+      if (item.def.isStone) {
+        const impactPos = new THREE.Vector3(item.x, 0.2, item.z);
+        spawnBurst(impactPos, 0x9ca3af, 6, 0.6);
+        scene.remove(item.mesh);
+        scene.remove(item.marker);
+        item.ringMat.dispose();
+        item.discMat.dispose();
+        fallingItems.splice(i, 1);
+        continue;
+      }
+
       score = Math.max(0, score - item.def.points);
       streak = 0;
       cameraShake = Math.min(0.42, 0.16 + item.def.points * 0.009);

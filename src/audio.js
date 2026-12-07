@@ -72,6 +72,16 @@ export function createSoundEngine() {
     playTone(175, 0.36, 'triangle', 0.16, 0.32, 95);
   }
 
+  function playDogBark() {
+    playTone(240, 0.08, 'sawtooth', 0.13, 0, 340);
+    playTone(280, 0.1, 'sawtooth', 0.11, 0.09, 170);
+  }
+
+  function playDogScare() {
+    playTone(620, 0.12, 'triangle', 0.14, 0, 960);
+    playTone(840, 0.16, 'sine', 0.12, 0.08, 420);
+  }
+
   function toggleMute() {
     muted = !muted;
     return muted;
@@ -86,6 +96,8 @@ export function createSoundEngine() {
     playCatch,
     playMiss,
     playGameOver,
+    playDogBark,
+    playDogScare,
     toggleMute,
     isMuted,
   };

@@ -1,4 +1,6 @@
 import { createPersonaje } from './personaje.js';
+import { createPerrito } from './perrito.js';
+import { createPiedra } from './piedra.js';
 import { createCalamina } from './calamina.js';
 import { createTarro } from './tarro.js';
 import { createBotella } from './botella.js';
@@ -53,6 +55,22 @@ export const GAME_OBJECTS = [
     description: 'Televisor CRT con gabinete de madera, perillas y antenas de conejo.',
     penalty: 'Penalización al caer: -25 pts',
     create: createTelevision,
+  },
+  {
+    id: 'perrito',
+    name: 'Perrito de la Pista',
+    role: 'Obstáculo en pista',
+    description: 'Perrito marrón de hocico negro que cruza la pista. Si toca al jugador, resta 10 puntos.',
+    penalty: 'Toca al jugador: -10 pts (asústalo con piedras)',
+    create: createPerrito,
+  },
+  {
+    id: 'piedra',
+    name: 'Piedra del Cielo',
+    role: 'Objeto especial',
+    description: 'Piedra que cae del cielo y sirve para asustar al perrito fuera de la pista.',
+    penalty: 'Atrápala para ahuyentar al perrito',
+    create: createPiedra,
   },
 ];
 
@@ -116,6 +134,8 @@ export const FALLING_OBJECTS = [
 
 export {
   createPersonaje,
+  createPerrito,
+  createPiedra,
   createCalamina,
   createTarro,
   createBotella,
